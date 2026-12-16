@@ -2,8 +2,14 @@ import os
 import sys
 import glob
 import sysconfig
-from distutils.core import setup
+from setuptools import Distribution, setup
 from shutil import which
+
+
+class BinaryDistribution(Distribution):
+    # The wheel holds prebuilt .so files: tag it for this Python and platform.
+    def has_ext_modules(self):
+        return True
 
 
 def cpp_compiler_check(command_name="c++"):
@@ -12,6 +18,11 @@ Install C++ compiler. For example, for macOS: run "xcode-select --install" in te
 
     if which(command_name) is None:
         sys.exit(err_msg)
+
+
+def run(command):
+    if os.system(command) != 0:
+        sys.exit(f"command failed: {command}")
 
 
 extension_suffix = sysconfig.get_config_var("EXT_SUFFIX")
@@ -53,15 +64,13 @@ if sys.platform.startswith("darwin"):
 elif sys.platform.startswith("linux"):
     cpp_compiler_check()
 
-    print("installing pybind11")
-    os.system("pip3 install pybind11")
     print("building cPCA")
-    os.system(
-        f"c++ -O3 -Wall -mtune=native -march=native -shared -std=c++11 -I/usr/include/eigen3/ -fPIC `python3 -m pybind11 --includes` cpca.cpp cpca_wrap.cpp -o cpca_cpp{extension_suffix}"
+    run(
+        f"c++ -O3 -Wall -shared -std=c++11 -I/usr/include/eigen3/ -fPIC `{sys.executable} -m pybind11 --includes` cpca.cpp cpca_wrap.cpp -o cpca_cpp{extension_suffix}"
     )
     print("building ccPCA")
-    os.system(
-        f"c++ -O3 -Wall -mtune=native -march=native -shared -std=c++11 -I/usr/include/eigen3/ -fPIC `python3 -m pybind11 --includes` cpca.cpp cpca_wrap.cpp ccpca.cpp ccpca_wrap.cpp -o ccpca_cpp{extension_suffix}"
+    run(
+        f"c++ -O3 -Wall -shared -std=c++11 -I/usr/include/eigen3/ -fPIC `{sys.executable} -m pybind11 --includes` cpca.cpp cpca_wrap.cpp ccpca.cpp ccpca_wrap.cpp -o ccpca_cpp{extension_suffix}"
     )
 elif sys.platform.startswith("win"):
     cpp_compiler_check("cl")
@@ -136,7 +145,8 @@ ccpca_cpp_so = f"ccpca_cpp{extension_suffix}"
 
 setup(
     name="ccpca",
-    version=0.16,
+    version="0.17",
+    distclass=BinaryDistribution,
     packages=[""],
     package_dir={"": "."},
     package_data={"": [cpca_cpp_so, ccpca_cpp_so]},
